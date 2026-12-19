@@ -1,41 +1,62 @@
 <?php
-    require_once 'functions.php';
-    require_once 'functions.php';
+require_once __DIR__ . '/functions.php';
+require_once __DIR__ . '/connect.php';
 
-    $featuredCourses = [
-        [
-            "title" => "Web Development",
-            "description" => "Learn how websites are structured with HTML and styled with CSS.",
-            "image" => "images/web.svg",
-            "alt" => "HTML and CSS code banner",
-            "category" => ["Level" => "Beginner", "Length" => "6 weeks"]
-        ],
-        [
-            "title" => "Programming Basics",
-            "description" => "Understand variables, conditions, loops and problem-solving.",
-            "image" => "images/programming.svg",
-            "alt" => "Code braces banner",
-            "category" => ["Level" => "Beginner", "Length" => "8 weeks"]
-        ],
-        [
-            "title" => "Computer Networking",
-            "description" => "Discover IP addresses, networks, subnetting and the internet.",
-            "image" => "images/networking.svg",
-            "alt" => "Network banner",
-            "category" => ["Level" => "Beginner", "Length" => "5 weeks"]
-        ],
-        [
-            "title" => "Database Fundamentals",
-            "description" => "Design tables and write SQL queries to store and retrieve data.",
-            "image" => "images/database.svg",
-            "alt" => "Database banner",
-            "category" => ["Level" => "Intermediate", "Length" => "7 weeks"]
-        ]
-    ];
+// ---- Part 2, section 5: search, filter and pagination ----
+$search  = trim($_GET['q'] ?? '');
+$filter  = trim($_GET['filter'] ?? '');
+$page    = max(1, (int) ($_GET['page'] ?? 1));
+$perPage = 10;
 
-    $beginnerCourses = getCoursesByLevel($featuredCourses, "Beginner");
-    $courseSummaries = getCourseSummaries($featuredCourses);
-    $totalWeeks      = getTotalWeeks($featuredCourses);
+$where  = [];
+$params = [];
+
+if ($search !== '') {
+    $where[] = 'c.title LIKE :search';
+    $params['search'] = '%' . $search . '%';
+}
+
+if ($filter !== '') {
+    $where[] = 'c.level_id = :filter';   // FilterColumn = level_id
+    $params['filter'] = $filter;
+}
+
+$whereSql = $where ? ' WHERE ' . implode(' AND ', $where) : '';
+$fromSql  = ' FROM course c INNER JOIN level l ON c.level_id = l.level_id';
+
+$count = $pdo->prepare('SELECT COUNT(*)' . $fromSql . $whereSql);
+$count->execute($params);
+$totalRecords = (int) $count->fetchColumn();
+$totalPages   = max(1, (int) ceil($totalRecords / $perPage));
+$page         = min($page, $totalPages);
+$offset       = ($page - 1) * $perPage;
+
+$sql = 'SELECT c.course_id, c.title, c.description, c.image, c.alt, c.length_weeks, l.level_name'
+     . $fromSql . $whereSql
+     . ' ORDER BY c.course_id DESC LIMIT :limit OFFSET :offset';
+
+$stmt = $pdo->prepare($sql);
+foreach ($params as $key => $value) {
+    $stmt->bindValue(':' . $key, $value);
+}
+$stmt->bindValue(':limit', $perPage, PDO::PARAM_INT);
+$stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
+$stmt->execute();
+$rows = $stmt->fetchAll();
+
+// Options for the level filter
+$levels = $pdo->query('SELECT level_id, level_name FROM level ORDER BY level_id')->fetchAll();
+
+// ---- Week 2/3 sections now fed from the database (not affected by paging) ----
+$allCourses = $pdo->query(
+    'SELECT c.title, c.length_weeks, l.level_name, c.description, c.image, c.alt
+     FROM course c INNER JOIN level l ON c.level_id = l.level_id
+     ORDER BY c.course_id'
+)->fetchAll();
+
+$beginnerCourses = getCoursesByLevel($allCourses, "Beginner");
+$courseSummaries = getCourseSummaries($allCourses);
+$totalWeeks      = getTotalWeeks($allCourses);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -70,14 +91,71 @@
         <section id="courses">
             <h2>Popular subjects</h2>
 
-            <?php foreach ($featuredCourses as $course): ?>
+            <a class="add-link" href="add.php">+ Add a course</a>
+
+            <form method="get" action="index.php" class="search-form">
+                <label for="q">Search</label>
+                <input type="search" id="q" name="q" placeholder="Search by title"
+                       value="<?= e($search) ?>">
+
+                <label for="filter">Level</label>
+                <select id="filter" name="filter">
+                    <option value="">All levels</option>
+                    <?php foreach ($levels as $level): ?>
+                        <option value="<?= e($level["level_id"]) ?>"
+                            <?= (string) $level["level_id"] === $filter ? 'selected' : '' ?>>
+                            <?= e($level["level_name"]) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+
+                <button type="submit">Search</button>
+                <a href="index.php">Reset</a>
+            </form>
+
+            <p class="result-count"><?= $totalRecords ?> course<?= $totalRecords === 1 ? '' : 's' ?> found</p>
+
+            <?php foreach ($rows as $course): ?>
                 <article class="course">
-                    <img src="<?= $course["image"] ?>" alt="<?= $course["alt"] ?>">
-                    <h3><?= $course["title"] ?></h3>
-                    <p><?= $course["category"]["Level"] ?>, <?= $course["category"]["Length"] ?></p>
-                    <p><?= $course["description"] ?></p>
+                    <?php if ($src = courseImageSrc($course["image"])): ?>
+                        <img src="<?= e($src) ?>" alt="<?= e($course["alt"] ?: $course["title"]) ?>">
+                    <?php endif; ?>
+                    <h3><?= e($course["title"]) ?></h3>
+                    <p><?= e($course["level_name"]) ?>, <?= e(formatDuration($course["length_weeks"])) ?></p>
+                    <p><?= e($course["description"]) ?></p>
+                    <p class="actions">
+                        <a href="edit.php?id=<?= (int) $course["course_id"] ?>">Edit</a>
+                        <a href="delete.php?id=<?= (int) $course["course_id"] ?>">Delete</a>
+                    </p>
                 </article>
             <?php endforeach; ?>
+            <?php if (!$rows): ?>
+                <p>No courses match your search.</p>
+            <?php endif; ?>
+
+            <div class="pagination">
+                <?php
+                for ($i = 1; $i <= $totalPages; $i++) {
+                    $linkParams = ['page' => $i];
+
+                    if ($search !== '') {
+                        $linkParams['q'] = $search;
+                    }
+
+                    if ($filter !== '') {
+                        $linkParams['filter'] = $filter;
+                    }
+
+                    $url = 'index.php?' . http_build_query($linkParams);
+
+                    if ($i === $page) {
+                        echo '<span class="current">' . $i . '</span> ';
+                    } else {
+                        echo '<a href="' . htmlspecialchars($url) . '">' . $i . '</a> ';
+                    }
+                }
+                ?>
+            </div>
         </section>
 
         <section id="beginner-courses">
@@ -85,10 +163,12 @@
 
             <?php foreach ($beginnerCourses as $course): ?>
                 <article class="course">
-                    <img src="<?= $course["image"] ?>" alt="<?= $course["alt"] ?>">
-                    <h3><?= $course["title"] ?></h3>
-                    <p><?= $course["category"]["Level"] ?>, <?= $course["category"]["Length"] ?></p>
-                    <p><?= $course["description"] ?></p>
+                    <?php if ($src = courseImageSrc($course["image"])): ?>
+                        <img src="<?= e($src) ?>" alt="<?= e($course["alt"] ?: $course["title"]) ?>">
+                    <?php endif; ?>
+                    <h3><?= e($course["title"]) ?></h3>
+                    <p><?= e($course["level_name"]) ?>, <?= e(formatDuration($course["length_weeks"])) ?></p>
+                    <p><?= e($course["description"]) ?></p>
                 </article>
             <?php endforeach; ?>
         </section>
@@ -97,7 +177,7 @@
             <h2>Course at a glance</h2>
             <ul>
                 <?php foreach ($courseSummaries as $summary): ?>
-                    <li><?= $summary ?></li>
+                    <li><?= e($summary) ?></li>
                 <?php endforeach; ?>
             </ul>
             <p><strong>Total study time: <?= formatDuration($totalWeeks) ?></strong></p>

@@ -68,3 +68,93 @@ footer {
     text-align: center;
     padding: 15px;
 }
+/* ===== Week 4 additions ===== */
+
+/* Uploaded photos can be any size; keep them inside the card */
+.course img {
+    display: block;
+    max-width: 320px;
+    height: auto;
+    margin-bottom: 10px;
+}
+
+/* Search and filter form */
+.search-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 15px;
+}
+
+input[type="search"],
+input[type="text"],
+select,
+textarea {
+    padding: 8px;
+    border: 1px solid #cccccc;
+    font-family: inherit;
+    font-size: 1rem;
+}
+
+button {
+    background-color: #14213d;
+    color: white;
+    border: none;
+    padding: 9px 18px;
+    font-family: inherit;
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+button:hover {
+    background-color: #20365f;
+}
+
+.result-count {
+    color: #555555;
+    font-size: 0.9rem;
+}
+
+/* Pagination (a div, not nav: the nav rule above is the dark menu bar) */
+.pagination {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 15px;
+}
+
+.pagination a,
+.pagination .current {
+    padding: 6px 12px;
+    border: 1px solid #cccccc;
+    text-decoration: none;
+}
+
+.pagination .current {
+    background-color: #14213d;
+    border-color: #14213d;
+    color: white;
+}
+
+/* Add / edit forms and validation messages (add.php, edit.php) */
+.crud-form label {
+    display: block;
+    margin-top: 12px;
+    font-weight: bold;
+}
+
+.crud-form input[type="text"],
+.crud-form textarea,
+.crud-form select {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.errors {
+    background-color: #fdecea;
+    border: 1px solid #c0392b;
+    color: #7b241c;
+    padding: 10px 20px;
+    margin-bottom: 15px;
+}
