@@ -1,4 +1,3 @@
 <?php
-require 'config.php';
-
-echo 'Connected to the database!';
+require 'connect.php';
+echo 'Connected';
